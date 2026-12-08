@@ -1,0 +1,521 @@
+{% extends "base.html" %}
+{% block title %}Receipt {{ rid }} · BORDER-ZERO{% endblock %}
+{% block body %}
+{% set r = p.result %}{% set d = p.decision %}{% set inp = p.input %}
+
+<div class="rhead status-{{ d.status|lower }}">
+  <div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+      <span class="badge teal">Receipt {{ rid }}</span>
+      <span class="badge">{{ p.issued_at }}</span>
+      <span class="badge gold">Factors {{ p.factor_version }}</span>
+    </div>
+    <h1 class="h">{{ inp.company }} · {{ inp.batch_id }}</h1>
+    <p class="meta">{{ products.get(inp.product, inp.product) }} · <b>{{ inp.route }}</b> · {{ "{:,.0f}".format(inp.tonnes) }} t steel output</p>
+    <div class="reason-box"><b>Decision ({{ d.status }}):</b> {{ d.reason }}</div>
+  </div>
+  <div class="stamp {{ d.status|lower }}">{{ d.status }}<small>{{ "%.0f"|format(d.ratio*100) }}% of limit</small></div>
+</div>
+
+<div class="kpis">
+  <div class="kpi-card"><span>Specific embedded (SEE)</span><b>{{ "%.3f"|format(r.see) }}</b><i>tCO2e / t (limit {{ "%.3f"|format(inp.buyer_limit) }})</i></div>
+  <div class="kpi-card"><span>Total embedded emissions</span><b>{{ "{:,.0f}".format(r.total) }}</b><i>tCO2e (direct {{ "{:,.0f}".format(r.direct) }})</i></div>
+  <div class="kpi-card"><span>CBAM cost 2030 (base)</span><b>€{{ "%.2f"|format(p.forecast[4].base) }}</b><i>per tonne · €{{ "{:,.0f}".format(p.forecast[4].base_batch) }} batch</i></div>
+  <div class="kpi-card"><span>CBAM cost 2034 (base)</span><b>€{{ "%.2f"|format(p.forecast[8].base) }}</b><i>per tonne · €{{ "{:,.0f}".format(p.forecast[8].base_batch) }} batch</i></div>
+</div>
+
+<div class="actions">
+  <a class="btn primary" href="/r/{{ rid }}/pdf">Download sealed PDF report</a>
+  <a class="btn ghost" href="/verify/{{ rid }}">Verify cryptographic seal</a>
+  <a class="btn ghost" href="/new">Check another batch</a>
+</div>
+
+<!-- Visualized Data Uploaded by the Company + Emissions Breakdown -->
+<div class="viz-grid">
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>Company-Uploaded Batch Inputs</h2>
+        <p class="meta">Raw material, fuel, and power quantities submitted for {{ "{:,.0f}".format(inp.tonnes) }} t steel</p>
+      </div>
+      <span class="badge">Uploaded Data</span>
+    </div>
+    <div class="chart-wrap" id="inputsChartWrap"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>Embedded Emissions Mix</h2>
+        <p class="meta">Where the {{ "{:,.1f}".format(r.total) }} tCO2e originates</p>
+      </div>
+      <span class="badge teal">{{ "%.3f"|format(r.see) }} tCO2e/t</span>
+    </div>
+    <div class="chart-wrap" id="donutChartWrap"></div>
+    <div class="bar-list" style="margin-top:14px">
+      {% set parts = [] %}
+      {% for k, v in r.fuel.items() %}{% if v > 0 %}{% set _ = parts.append((fuels[k].label, v)) %}{% endif %}{% endfor %}
+      {% for k, v in r.process.items() %}{% if v > 0 %}{% set _ = parts.append(("Process: " ~ k|capitalize, v)) %}{% endif %}{% endfor %}
+      {% if r.electricity > 0 %}{% set _ = parts.append(("Grid electricity", r.electricity)) %}{% endif %}
+      {% for k, v in r.precursors.items() %}{% if v > 0 %}{% set _ = parts.append(("Precursor: " ~ k.replace("_", " "), v)) %}{% endif %}{% endfor %}
+      {% for name, v in parts %}
+      <div class="bar">
+        <span>{{ name }}</span>
+        <div class="track"><i style="width:{{ (v / r.total * 100)|round(1) if r.total > 0 else 0 }}%"></i></div>
+        <em>{{ "{:,.0f}".format(v) }} t</em>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card viz-full">
+    <div class="card-head">
+      <div>
+        <h2>EU CBAM Cost Trajectory (2026–2034)</h2>
+        <p class="meta">Low, base, and high EU ETS carbon-price paths as free allocation phases out (2.5% → 100%)</p>
+      </div>
+      <span class="badge gold">Origin paid: €{{ "%.2f"|format(inp.carbon_paid) }}/t</span>
+    </div>
+    <div class="chart-wrap" id="forecastChartWrap"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>Buyer Limit &amp; Route Benchmark</h2>
+        <p class="meta">ALLOW ≤ 100% · REVIEW ≤ 110% · BLOCK &gt; 110% of buyer limit</p>
+      </div>
+      <span class="badge {{ d.status|lower }}">{{ "%.1f"|format(d.ratio*100) }}% of limit</span>
+    </div>
+    <div class="chart-wrap" id="limitGaugeWrap"></div>
+    <div style="margin-top:18px">
+      <h2 style="margin-bottom:8px">Anomaly Check ({{ inp.route }})</h2>
+      {% if p.anomalies %}
+        {% for a in p.anomalies %}
+        <div class="flag {{ a.level }}"><b>{{ a.title }}</b><p>{{ a.detail }}</p></div>
+        {% endfor %}
+      {% else %}
+        <p class="meta">No unusual fuel or electricity intensity detected for {{ inp.route }}.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>Official Verification Seal</h2>
+        <p class="meta">Cryptographic integrity embedded in PDF &amp; QR</p>
+      </div>
+      <span class="badge allow">Ed25519 Signed</span>
+    </div>
+    <div class="verified-seal-box">
+      <svg class="verified-seal-svg" viewBox="0 0 220 220" aria-label="BORDERZERO Verified Seal">
+        <defs>
+          <path id="resTopArc" d="M 38,110 A 72,72 0 1,1 182,110" />
+          <path id="resBotArc" d="M 35,112 A 75,75 0 0,0 185,112" />
+        </defs>
+        <circle cx="110" cy="110" r="102" fill="#faf8f2" stroke="#1d9a82" stroke-width="8"/>
+        <circle cx="110" cy="110" r="93" fill="none" stroke="#c99738" stroke-width="2.2"/>
+        <circle cx="110" cy="110" r="87" fill="none" stroke="#236b78" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <circle cx="110" cy="110" r="56" fill="#faf8f2" stroke="#236b78" stroke-width="1.8"/>
+        <text fill="#1d5f6e" font-family="Archivo, sans-serif" font-size="13.5" font-weight="800" letter-spacing="2.2">
+          <textPath href="#resTopArc" startOffset="50%" text-anchor="middle">BORDERZERO VERIFIED</textPath>
+        </text>
+        <text fill="#1d5f6e" font-family="Archivo, sans-serif" font-size="12" font-weight="700" letter-spacing="1.8">
+          <textPath href="#resBotArc" startOffset="50%" text-anchor="middle">EU CBAM COMPLIANCE</textPath>
+        </text>
+        <path d="M89 96 L104 111 L133 81" fill="none" stroke="#1d9a82" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="110" y="131" text-anchor="middle" fill="#163844" font-family="Archivo, sans-serif" font-size="14.5" font-weight="800" letter-spacing="1">VERIFIED</text>
+        <text x="110" y="146" text-anchor="middle" fill="#c99738" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="600">{{ p.issued_at[:10] }}</text>
+        <text x="110" y="158" text-anchor="middle" fill="#5e7480" font-family="IBM Plex Mono, monospace" font-size="8.5">BZ-{{ rid }}</text>
+      </svg>
+      <div class="seal-meta-list">
+        <div class="seal-meta-row"><span>Certificate ID</span><b>BZ-CBAM-{{ rid }}</b></div>
+        <div class="seal-meta-row"><span>SHA-256 Digest</span><b>{{ hash }}</b></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<section class="card" style="margin-bottom:22px">
+  <div class="card-head">
+    <div>
+      <h2>CBAM Liability Schedule (2026–2034)</h2>
+      <p class="meta">Annual per-tonne and total batch exposure across low, base, and high carbon-price scenarios</p>
+    </div>
+  </div>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Year</th><th>Charged share</th><th>Low (€/t)</th><th>Base (€/t)</th><th>High (€/t)</th><th>Base for batch</th></tr></thead>
+      <tbody>
+        {% for row in p.forecast %}
+        <tr><td>{{ row.year }}</td><td>{{ "%.1f"|format(row.share*100) }}%</td><td>€{{ "%.2f"|format(row.low) }}</td><td><b>€{{ "%.2f"|format(row.base) }}</b></td><td>€{{ "%.2f"|format(row.high) }}</td><td>€{{ "{:,.0f}".format(row.base_batch) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>Prescriptive Decarbonization Levers</h2>
+      <p class="meta">Ranked abatement options for {{ inp.route }} at full CBAM exposure</p>
+    </div>
+  </div>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Action</th><th>Saves (tCO2e/t)</th><th>Worth at full CBAM (€/t)</th></tr></thead>
+      <tbody>
+        {% for o in p.recommendations %}
+        <tr><td><b>{{ o.title }}</b><br><span class="meta">{{ o.note }}</span></td><td>{{ "%.2f"|format(o.saving) }}</td><td>€{{ "%.2f"|format(o.eur_full) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script id="receiptData" type="application/json">{{ p | tojson }}</script>
+<script>
+(function () {
+  var data = JSON.parse(document.getElementById("receiptData").textContent);
+  var inp = data.input;
+  var res = data.result;
+  var fc = data.forecast;
+  var tip = document.getElementById("chartTip");
+
+  function showTip(evt, html) {
+    if (!tip) return;
+    tip.innerHTML = html;
+    tip.style.opacity = "1";
+    tip.style.left = (evt.clientX + 12) + "px";
+    tip.style.top = (evt.clientY - 28) + "px";
+  }
+  function hideTip() {
+    if (tip) tip.style.opacity = "0";
+  }
+  function attachHover(el, html) {
+    el.style.cursor = "pointer";
+    el.addEventListener("mousemove", function (e) { showTip(e, html); });
+    el.addEventListener("mouseleave", hideTip);
+  }
+
+  // 1. Company-Uploaded Batch Inputs Bar Graph
+  (function () {
+    var wrap = document.getElementById("inputsChartWrap");
+    var rows = [
+      { label: "Coking coal", val: inp.coking_coal, unit: "t", co2: res.fuel.coking_coal || 0, col: "#0d9488" },
+      { label: "Thermal coal", val: inp.coal, unit: "t", co2: res.fuel.coal || 0, col: "#14b8a6" },
+      { label: "Natural gas", val: inp.natural_gas, unit: "t", co2: res.fuel.natural_gas || 0, col: "#0284c7" },
+      { label: "Diesel", val: inp.diesel, unit: "t", co2: res.fuel.diesel || 0, col: "#38bdf8" },
+      { label: "Limestone", val: inp.limestone, unit: "t", co2: res.process.limestone || 0, col: "#c9922c" },
+      { label: "Electrodes", val: inp.electrode, unit: "t", co2: res.process.electrode || 0, col: "#eab308" },
+      { label: "Electricity", val: inp.electricity_mwh, unit: "MWh", co2: res.electricity || 0, col: "#6366f1" },
+      { label: "Pig iron", val: inp.pig_iron, unit: "t", co2: res.precursors.pig_iron || 0, col: "#f97316" },
+      { label: "Sponge iron", val: inp.dri, unit: "t", co2: res.precursors.dri || 0, col: "#ef4444" }
+    ];
+    var maxV = Math.max.apply(null, rows.map(function (r) { return r.val; }).concat([1]));
+    var W = 520, rowH = 30, padL = 104, padR = 96, padT = 10;
+    var H = padT + rows.length * rowH + 10;
+    var barW = W - padL - padR;
+
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("class", "chart-svg");
+
+    rows.forEach(function (r, idx) {
+      var y = padT + idx * rowH;
+      var w = r.val > 0 ? Math.max(6, (r.val / maxV) * barW) : 0;
+
+      var lbl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      lbl.setAttribute("x", padL - 10);
+      lbl.setAttribute("y", y + 17);
+      lbl.setAttribute("text-anchor", "end");
+      lbl.setAttribute("fill", "currentColor");
+      lbl.setAttribute("font-size", "12");
+      lbl.textContent = r.label;
+      svg.appendChild(lbl);
+
+      var bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      bg.setAttribute("x", padL);
+      bg.setAttribute("y", y + 5);
+      bg.setAttribute("width", barW);
+      bg.setAttribute("height", 16);
+      bg.setAttribute("rx", 8);
+      bg.setAttribute("fill", "var(--bg-accent)");
+      svg.appendChild(bg);
+
+      if (w > 0) {
+        var bar = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        bar.setAttribute("x", padL);
+        bar.setAttribute("y", y + 5);
+        bar.setAttribute("width", w);
+        bar.setAttribute("height", 16);
+        bar.setAttribute("rx", 8);
+        bar.setAttribute("fill", r.col);
+        attachHover(bar, r.label + ": " + r.val.toLocaleString() + " " + r.unit + " → " + r.co2.toFixed(1) + " tCO2e");
+        svg.appendChild(bar);
+      }
+
+      var valT = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      valT.setAttribute("x", padL + barW + 10);
+      valT.setAttribute("y", y + 17);
+      valT.setAttribute("fill", "var(--steel)");
+      valT.setAttribute("font-family", "IBM Plex Mono, monospace");
+      valT.setAttribute("font-size", "11.5");
+      valT.textContent = r.val.toLocaleString() + " " + r.unit;
+      svg.appendChild(valT);
+    });
+    wrap.appendChild(svg);
+  })();
+
+  // 2. Embedded Emissions Donut Chart
+  (function () {
+    var wrap = document.getElementById("donutChartWrap");
+    var sumFuel = Object.values(res.fuel || {}).reduce(function (a, b) { return a + b; }, 0);
+    var sumProc = Object.values(res.process || {}).reduce(function (a, b) { return a + b; }, 0);
+    var sumElec = res.electricity || 0;
+    var sumPrec = Object.values(res.precursors || {}).reduce(function (a, b) { return a + b; }, 0);
+    var segs = [
+      { label: "Fuels", val: sumFuel, col: "#0d9488" },
+      { label: "Process", val: sumProc, col: "#c9922c" },
+      { label: "Electricity", val: sumElec, col: "#6366f1" },
+      { label: "Precursors", val: sumPrec, col: "#f97316" }
+    ].filter(function (s) { return s.val > 0; });
+
+    var total = res.total || 1;
+    var W = 440, H = 165, cx = 86, cy = 82, R = 60, rIn = 38;
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("class", "chart-svg");
+
+    var circ = 2 * Math.PI * ((R + rIn) / 2);
+    var strokeW = R - rIn;
+    var radius = (R + rIn) / 2;
+    var offset = 0;
+
+    segs.forEach(function (s) {
+      var frac = s.val / total;
+      var dash = frac * circ;
+      var c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      c.setAttribute("cx", cx);
+      c.setAttribute("cy", cy);
+      c.setAttribute("r", radius);
+      c.setAttribute("fill", "none");
+      c.setAttribute("stroke", s.col);
+      c.setAttribute("stroke-width", strokeW);
+      c.setAttribute("stroke-dasharray", dash + " " + (circ - dash));
+      c.setAttribute("stroke-dashoffset", -offset);
+      c.setAttribute("transform", "rotate(-90 " + cx + " " + cy + ")");
+      attachHover(c, s.label + ": " + s.val.toFixed(1) + " tCO2e (" + (frac * 100).toFixed(1) + "%)");
+      svg.appendChild(c);
+      offset += dash;
+    });
+
+    var centerVal = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    centerVal.setAttribute("x", cx);
+    centerVal.setAttribute("y", cy + 3);
+    centerVal.setAttribute("text-anchor", "middle");
+    centerVal.setAttribute("fill", "currentColor");
+    centerVal.setAttribute("font-family", "IBM Plex Mono, monospace");
+    centerVal.setAttribute("font-weight", "600");
+    centerVal.setAttribute("font-size", "14");
+    centerVal.textContent = Math.round(res.total).toLocaleString();
+    svg.appendChild(centerVal);
+
+    var centerUnit = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    centerUnit.setAttribute("x", cx);
+    centerUnit.setAttribute("y", cy + 18);
+    centerUnit.setAttribute("text-anchor", "middle");
+    centerUnit.setAttribute("fill", "var(--steel)");
+    centerUnit.setAttribute("font-size", "10.5");
+    centerUnit.textContent = "tCO2e";
+    svg.appendChild(centerUnit);
+
+    segs.forEach(function (s, idx) {
+      var ly = 36 + idx * 30;
+      var dot = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      dot.setAttribute("x", 180); dot.setAttribute("y", ly - 10);
+      dot.setAttribute("width", 11); dot.setAttribute("height", 11); dot.setAttribute("rx", 3);
+      dot.setAttribute("fill", s.col);
+      svg.appendChild(dot);
+
+      var txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      txt.setAttribute("x", 200); txt.setAttribute("y", ly);
+      txt.setAttribute("fill", "currentColor");
+      txt.setAttribute("font-size", "12.5");
+      txt.textContent = s.label + " · " + (s.val / total * 100).toFixed(1) + "% (" + Math.round(s.val).toLocaleString() + " t)";
+      svg.appendChild(txt);
+    });
+    wrap.appendChild(svg);
+  })();
+
+  // 3. CBAM Cost Trajectory Multi-Line Graph (2026-2034)
+  (function () {
+    var wrap = document.getElementById("forecastChartWrap");
+    var W = 820, H = 260, padL = 58, padR = 32, padT = 20, padB = 40;
+    var plotW = W - padL - padR, plotH = H - padT - padB;
+    var maxY = Math.max.apply(null, fc.map(function (r) { return r.high; }).concat([10]));
+    maxY = Math.ceil(maxY / 25) * 25;
+
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("class", "chart-svg");
+
+    function xPos(i) { return padL + (i / (fc.length - 1)) * plotW; }
+    function yPos(v) { return padT + plotH - (v / maxY) * plotH; }
+
+    // Horizontal gridlines
+    for (var g = 0; g <= 4; g++) {
+      var gv = (maxY / 4) * g;
+      var gy = yPos(gv);
+      var line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", padL); line.setAttribute("x2", W - padR);
+      line.setAttribute("y1", gy); line.setAttribute("y2", gy);
+      line.setAttribute("stroke", "var(--rule)");
+      line.setAttribute("stroke-dasharray", g === 0 ? "" : "3 3");
+      svg.appendChild(line);
+
+      var gt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      gt.setAttribute("x", padL - 10); gt.setAttribute("y", gy + 4);
+      gt.setAttribute("text-anchor", "end");
+      gt.setAttribute("fill", "var(--steel)");
+      gt.setAttribute("font-family", "IBM Plex Mono, monospace");
+      gt.setAttribute("font-size", "11");
+      gt.textContent = "€" + Math.round(gv);
+      svg.appendChild(gt);
+    }
+
+    // Charged share subtle bars in background
+    fc.forEach(function (r, i) {
+      var cx = xPos(i);
+      var bh = r.share * plotH;
+      var bar = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      bar.setAttribute("x", cx - 14);
+      bar.setAttribute("y", padT + plotH - bh);
+      bar.setAttribute("width", 28);
+      bar.setAttribute("height", bh);
+      bar.setAttribute("rx", 4);
+      bar.setAttribute("fill", "var(--teal-soft)");
+      svg.appendChild(bar);
+
+      var xl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      xl.setAttribute("x", cx); xl.setAttribute("y", H - 14);
+      xl.setAttribute("text-anchor", "middle");
+      xl.setAttribute("fill", "var(--steel)");
+      xl.setAttribute("font-family", "IBM Plex Mono, monospace");
+      xl.setAttribute("font-size", "11.5");
+      xl.textContent = r.year;
+      svg.appendChild(xl);
+    });
+
+    function drawLine(key, color, width, dash) {
+      var pts = fc.map(function (r, i) { return xPos(i) + "," + yPos(r[key]); }).join(" ");
+      var pl = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+      pl.setAttribute("fill", "none");
+      pl.setAttribute("stroke", color);
+      pl.setAttribute("stroke-width", width);
+      pl.setAttribute("stroke-linecap", "round");
+      pl.setAttribute("stroke-linejoin", "round");
+      if (dash) pl.setAttribute("stroke-dasharray", dash);
+      pl.setAttribute("points", pts);
+      svg.appendChild(pl);
+    }
+
+    drawLine("low", "#64748b", 2, "5 4");
+    drawLine("high", "#c9922c", 2.2, "");
+    drawLine("base", "#0d9488", 3.2, "");
+
+    fc.forEach(function (r, i) {
+      var cx = xPos(i);
+      ["low", "base", "high"].forEach(function (k) {
+        var cy = yPos(r[k]);
+        var pt = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        pt.setAttribute("cx", cx); pt.setAttribute("cy", cy);
+        pt.setAttribute("r", k === "base" ? 5 : 4);
+        pt.setAttribute("fill", k === "base" ? "#0d9488" : (k === "high" ? "#c9922c" : "#64748b"));
+        pt.setAttribute("stroke", "var(--paper)");
+        pt.setAttribute("stroke-width", 1.8);
+        attachHover(pt, r.year + " (" + k.toUpperCase() + "): €" + r[k].toFixed(2) + "/t · Batch €" + Math.round(r[k + "_batch"]).toLocaleString() + " (" + (r.share * 100).toFixed(1) + "% share)");
+        svg.appendChild(pt);
+      });
+    });
+
+    wrap.appendChild(svg);
+    var leg = document.createElement("div");
+    leg.className = "chart-legend";
+    leg.innerHTML =
+      '<span class="legend-item"><i class="legend-swatch" style="background:#0d9488"></i>Base path (€/t)</span>' +
+      '<span class="legend-item"><i class="legend-swatch" style="background:#c9922c"></i>High path (€/t)</span>' +
+      '<span class="legend-item"><i class="legend-swatch" style="background:#64748b"></i>Low path (€/t)</span>' +
+      '<span class="legend-item"><i class="legend-swatch" style="background:var(--teal-soft);border:1px solid var(--teal)"></i>CBAM charged share (%)</span>';
+    wrap.appendChild(leg);
+  })();
+
+  // 4. Buyer Limit & Route Benchmark Gauge
+  (function () {
+    var wrap = document.getElementById("limitGaugeWrap");
+    var limit = inp.buyer_limit;
+    var see = res.see;
+    var maxScale = Math.max(limit * 1.35, see * 1.15, 0.5);
+    var W = 440, H = 96, padL = 16, padR = 16, barW = W - padL - padR;
+    function xS(v) { return padL + Math.min(1, v / maxScale) * barW; }
+
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("class", "chart-svg");
+
+    var xAllowEnd = xS(limit);
+    var xReviewEnd = xS(limit * 1.10);
+
+    var zones = [
+      { x: padL, w: xAllowEnd - padL, col: "var(--ok-soft)" },
+      { x: xAllowEnd, w: xReviewEnd - xAllowEnd, col: "var(--warn-soft)" },
+      { x: xReviewEnd, w: (padL + barW) - xReviewEnd, col: "var(--seal-soft)" }
+    ];
+    zones.forEach(function (z) {
+      var r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      r.setAttribute("x", z.x); r.setAttribute("y", 28);
+      r.setAttribute("width", Math.max(0, z.w)); r.setAttribute("height", 24);
+      r.setAttribute("fill", z.col);
+      svg.appendChild(r);
+    });
+
+    // Limit marker
+    var lm = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    lm.setAttribute("x1", xAllowEnd); lm.setAttribute("x2", xAllowEnd);
+    lm.setAttribute("y1", 20); lm.setAttribute("y2", 62);
+    lm.setAttribute("stroke", "var(--ink)"); lm.setAttribute("stroke-width", 2);
+    svg.appendChild(lm);
+
+    var lt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    lt.setAttribute("x", xAllowEnd); lt.setAttribute("y", 14);
+    lt.setAttribute("text-anchor", "middle");
+    lt.setAttribute("fill", "var(--steel)");
+    lt.setAttribute("font-family", "IBM Plex Mono, monospace");
+    lt.setAttribute("font-size", "11");
+    lt.textContent = "Limit " + limit.toFixed(2);
+    svg.appendChild(lt);
+
+    // Batch SEE pin
+    var bx = xS(see);
+    var pin = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    pin.setAttribute("cx", bx); pin.setAttribute("cy", 40); pin.setAttribute("r", 7);
+    pin.setAttribute("fill", "var(--ink)"); pin.setAttribute("stroke", "var(--paper)"); pin.setAttribute("stroke-width", 2);
+    svg.appendChild(pin);
+
+    var bt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    bt.setAttribute("x", bx); bt.setAttribute("y", 78);
+    bt.setAttribute("text-anchor", bx > W - 70 ? "end" : (bx < 70 ? "start" : "middle"));
+    bt.setAttribute("fill", "currentColor");
+    bt.setAttribute("font-family", "IBM Plex Mono, monospace");
+    bt.setAttribute("font-weight", "600");
+    bt.setAttribute("font-size", "11.5");
+    bt.textContent = "Batch: " + see.toFixed(3) + " tCO2e/t";
+    svg.appendChild(bt);
+
+    wrap.appendChild(svg);
+  })();
+})();
+</script>
+{% endblock %}

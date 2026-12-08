@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="hero">
+  <div>
+    <div class="eyebrow"><span class="dot"></span> EU CBAM 2026–2034 · Ed25519 Sealed</div>
+    <h1>Every tonne of steel leaves the gate with a sealed receipt.</h1>
+    <p class="lead">Enter a batch. BORDER-ZERO measures embedded carbon, visualizes plant fuel &amp; power inputs, forecasts EU CBAM liability through 2034, flags route anomalies, and stamps a cryptographically verifiable PDF.</p>
+    <div class="hero-actions">
+      <a class="btn primary" href="/new">Check a batch</a>
+      <a class="btn ghost" href="/verify">Verify a receipt</a>
+    </div>
+    <div class="route-pills" aria-label="Supported production routes">
+      <span class="badge teal">BF-BOF · Blast Furnace</span>
+      <span class="badge gold">DRI-EAF · Sponge Iron</span>
+      <span class="badge">Scrap-EAF · Electric Arc</span>
+    </div>
+  </div>
+
+  <div class="specimen" aria-label="Example sealed receipt">
+    <div class="sp-head">
+      <b>Receipt 7F3A91C2D0</b>
+      <span class="badge review">REVIEW · 108% of limit</span>
+    </div>
+    <div class="sp-body">
+      <dl>
+        <dt>Product</dt><dd>HR coil (7208) · 1,000 t</dd>
+        <dt>Specific emissions</dt><dd>2.370 tCO2e/t</dd>
+        <dt>Buyer limit</dt><dd>2.200 tCO2e/t</dd>
+        <dt>CBAM cost 2030</dt><dd>EUR 87.00 / t</dd>
+        <dt>CBAM cost 2034</dt><dd>EUR 225.00 / t</dd>
+      </dl>
+
+      <!-- Official Circular Verification Seal Preview -->
+      <svg class="verified-seal-svg" style="width:136px;height:136px" viewBox="0 0 220 220" aria-label="BORDERZERO Verified Seal Preview">
+        <defs>
+          <path id="heroTopArc" d="M 38,110 A 72,72 0 1,1 182,110" />
+          <path id="heroBotArc" d="M 35,112 A 75,75 0 0,0 185,112" />
+        </defs>
+        <circle cx="110" cy="110" r="102" fill="#faf8f2" stroke="#1d9a82" stroke-width="8"/>
+        <circle cx="110" cy="110" r="93" fill="none" stroke="#c99738" stroke-width="2.2"/>
+        <circle cx="110" cy="110" r="87" fill="none" stroke="#236b78" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <circle cx="110" cy="110" r="56" fill="#faf8f2" stroke="#236b78" stroke-width="1.8"/>
+        <text fill="#1d5f6e" font-family="Archivo, sans-serif" font-size="13.5" font-weight="800" letter-spacing="2.2">
+          <textPath href="#heroTopArc" startOffset="50%" text-anchor="middle">BORDERZERO VERIFIED</textPath>
+        </text>
+        <text fill="#1d5f6e" font-family="Archivo, sans-serif" font-size="12" font-weight="700" letter-spacing="1.8">
+          <textPath href="#heroBotArc" startOffset="50%" text-anchor="middle">EU CBAM COMPLIANCE</textPath>
+        </text>
+        <path d="M89 96 L104 111 L133 81" fill="none" stroke="#1d9a82" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="110" y="131" text-anchor="middle" fill="#163844" font-family="Archivo, sans-serif" font-size="14.5" font-weight="800" letter-spacing="1">VERIFIED</text>
+        <text x="110" y="146" text-anchor="middle" fill="#c99738" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="600">2026-12-08</text>
+        <text x="110" y="158" text-anchor="middle" fill="#5e7480" font-family="IBM Plex Mono, monospace" font-size="8.5">BZ-7F3A91C2D0</text>
+      </svg>
+    </div>
+    <div class="sp-foot">
+      <span>Cert: BZ-CBAM-7F3A91C2D0</span>
+      <span>SHA-256 4be1…9a07 · Ed25519</span>
+    </div>
+  </div>
+</section>
+
+<section class="steps" aria-label="Workflow phases">
+  <article class="step-card">
+    <span class="step-num">PHASE 01 · MEASURE</span>
+    <h3>Embedded Emissions Engine</h3>
+    <p>Computes direct fuel, process (limestone &amp; electrodes), grid electricity, and bought-in precursor emissions per tonne of steel.</p>
+  </article>
+  <article class="step-card">
+    <span class="step-num">PHASE 02 · ANALYZE &amp; PRICE</span>
+    <h3>Anomaly ML &amp; CBAM Forecast</h3>
+    <p>Checks route z-scores and Isolation Forest outliers, forecasts 2026–2034 EU CBAM costs, and ranks abatement levers.</p>
+  </article>
+  <article class="step-card">
+    <span class="step-num">PHASE 03 · SEAL &amp; VERIFY</span>
+    <h3>Signed PDF &amp; QR Verification</h3>
+    <p>Hashes canonical JSON with SHA-256, signs with Ed25519, and stamps a tamper-evident PDF receipt with a QR verify link.</p>
+  </article>
+</section>
+{% endblock %}

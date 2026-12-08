@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Check a batch · BORDER-ZERO{% endblock %}
+{% block body %}
+<div class="eyebrow"><span class="dot"></span> Batch Compliance Intake</div>
+<h1 class="h">Check a batch</h1>
+<p class="lead narrow">Enter total quantities for the steel batch: tonnes of fuel, limestone, and iron precursors, plus megawatt-hours of purchased electricity.</p>
+
+{% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+
+<div class="preset-bar">
+  <span class="meta">Quick route presets:</span>
+  <button type="button" class="btn ghost sm" onclick="applyPreset('BF-BOF')">BF-BOF Sample</button>
+  <button type="button" class="btn ghost sm" onclick="applyPreset('DRI-EAF')">DRI-EAF Sample</button>
+  <button type="button" class="btn ghost sm" onclick="applyPreset('Scrap-EAF')">Scrap-EAF Sample</button>
+</div>
+
+<div class="form-layout">
+  <form method="post" action="/calculate" id="f" class="batch-form">
+    <fieldset><legend>01 · Batch Metadata</legend>
+      <label>Company<input name="company" required value="Sample Steel Pvt Ltd"></label>
+      <label>Batch ID<input name="batch_id" required value="HRC-2026-0412"></label>
+      <label>Product (CN Code)<select name="product">{% for k, v in products.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+      <label>Production route<select name="route" id="routeSelect">{% for k, v in routes.items() %}<option value="{{ k }}">{{ k }} · {{ v.label }}</option>{% endfor %}</select></label>
+      <label>Steel produced (t)<input name="tonnes" type="number" step="any" min="0" required value="1000"></label>
+    </fieldset>
+
+    <fieldset><legend>02 · Fuels Used (tonnes)</legend>
+      <label>Coking coal (t)<input name="coking_coal" type="number" step="any" min="0" value="700"></label>
+      <label>Thermal coal (t)<input name="coal" type="number" step="any" min="0" value="150"></label>
+      <label>Natural gas (t)<input name="natural_gas" type="number" step="any" min="0" value="5"></label>
+      <label>Diesel (t)<input name="diesel" type="number" step="any" min="0" value="20"></label>
+    </fieldset>
+
+    <fieldset><legend>03 · Process Inputs &amp; Power</legend>
+      <label>Limestone / dolomite (t)<input name="limestone" type="number" step="any" min="0" value="120"></label>
+      <label>Graphite electrodes (t)<input name="electrode" type="number" step="any" min="0" value="0"></label>
+      <label>Electricity bought (MWh)<input name="electricity_mwh" type="number" step="any" min="0" value="90"></label>
+    </fieldset>
+
+    <fieldset><legend>04 · Bought-in Iron (Precursors, t)</legend>
+      <label>Pig iron (t)<input name="pig_iron" type="number" step="any" min="0" value="0"></label>
+      <label>Sponge iron / DRI (t)<input name="dri" type="number" step="any" min="0" value="0"></label>
+    </fieldset>
+
+    <fieldset><legend>05 · Buyer Limit &amp; Origin Carbon Price</legend>
+      <label>Buyer limit (tCO2e / t)<input name="buyer_limit" type="number" step="any" min="0" required value="2.2"></label>
+      <label>Carbon price paid in India (EUR / tCO2e)<input name="carbon_paid" type="number" step="any" min="0" value="0"></label>
+    </fieldset>
+
+    <div>
+      <button class="btn primary" type="submit">Calculate, Visualize &amp; Seal Receipt</button>
+    </div>
+  </form>
+
+  <aside class="card summary-sticky" aria-label="Live input summary">
+    <div class="card-head">
+      <div>
+        <h2>Live Input Summary</h2>
+        <p class="meta">Preview before cryptographic sealing</p>
+      </div>
+      <span class="badge teal" id="sumRoute">BF-BOF</span>
+    </div>
+
+    <div class="summary-list">
+      <div class="summary-item"><span>Steel output</span><b id="sumTonnes">1,000 t</b></div>
+      <div class="summary-item"><span>Total fuel mass</span><b id="sumFuels">875.0 t</b></div>
+      <div class="summary-item"><span>Process inputs</span><b id="sumProcess">120.0 t</b></div>
+      <div class="summary-item"><span>Purchased power</span><b id="sumPower">90.0 MWh</b></div>
+      <div class="summary-item"><span>Bought-in precursors</span><b id="sumPrecursors">0.0 t</b></div>
+      <div class="summary-item"><span>Buyer limit</span><b id="sumLimit">2.200 tCO2e/t</b></div>
+    </div>
+
+    <div id="inputPreviewBars" class="bar-list"></div>
+    <p class="meta" style="margin-top:14px">Submitting executes rule-based CBAM accounting, Isolation Forest anomaly checks, and signs the receipt with Ed25519.</p>
+  </aside>
+</div>
+
+<script>
+(function () {
+  var form = document.getElementById("f");
+  if (!form) return;
+  function val(name) {
+    var el = form.elements[name];
+    return el ? (parseFloat(el.value) || 0) : 0;
+  }
+  function updateSummary() {
+    var tonnes = val("tonnes");
+    var fuels = val("coking_coal") + val("coal") + val("natural_gas") + val("diesel");
+    var proc = val("limestone") + val("electrode");
+    var power = val("electricity_mwh");
+    var prec = val("pig_iron") + val("dri");
+    var limit = val("buyer_limit");
+    document.getElementById("sumRoute").textContent = form.elements["route"].value;
+    document.getElementById("sumTonnes").textContent = tonnes.toLocaleString() + " t";
+    document.getElementById("sumFuels").textContent = fuels.toFixed(1) + " t";
+    document.getElementById("sumProcess").textContent = proc.toFixed(1) + " t";
+    document.getElementById("sumPower").textContent = power.toFixed(1) + " MWh";
+    document.getElementById("sumPrecursors").textContent = prec.toFixed(1) + " t";
+    document.getElementById("sumLimit").textContent = limit.toFixed(3) + " tCO2e/t";
+
+    var items = [
+      ["Coking coal", val("coking_coal"), "t"],
+      ["Thermal coal", val("coal"), "t"],
+      ["Natural gas", val("natural_gas"), "t"],
+      ["Diesel", val("diesel"), "t"],
+      ["Limestone", val("limestone"), "t"],
+      ["Electrodes", val("electrode"), "t"],
+      ["Electricity", power, "MWh"],
+      ["Pig iron", val("pig_iron"), "t"],
+      ["DRI", val("dri"), "t"]
+    ].filter(function (x) { return x[1] > 0; });
+    var maxV = Math.max.apply(null, items.map(function (x) { return x[1]; }).concat([1]));
+    var container = document.getElementById("inputPreviewBars");
+    container.innerHTML = items.map(function (x) {
+      var pct = Math.max(4, Math.round((x[1] / maxV) * 100));
+      return '<div class="bar" style="grid-template-columns:105px 1fr 68px"><span>' + x[0] + '</span><div class="track"><i style="width:' + pct + '%"></i></div><em>' + x[1].toLocaleString() + ' ' + x[2] + '</em></div>';
+    }).join("");
+  }
+
+  window.applyPreset = function (route) {
+    var presets = {
+      "BF-BOF": { tonnes: 1000, coking_coal: 700, coal: 150, natural_gas: 5, diesel: 20, limestone: 120, electrode: 0, electricity_mwh: 90, pig_iron: 0, dri: 0, buyer_limit: 2.2 },
+      "DRI-EAF": { tonnes: 1000, coking_coal: 0, coal: 480, natural_gas: 30, diesel: 12, limestone: 80, electrode: 2.5, electricity_mwh: 640, pig_iron: 0, dri: 120, buyer_limit: 2.1 },
+      "Scrap-EAF": { tonnes: 1000, coking_coal: 0, coal: 0, natural_gas: 18, diesel: 8, limestone: 45, electrode: 3.0, electricity_mwh: 500, pig_iron: 0, dri: 0, buyer_limit: 0.75 }
+    };
+    var p = presets[route];
+    if (!p) return;
+    form.elements["route"].value = route;
+    Object.keys(p).forEach(function (k) {
+      if (form.elements[k]) form.elements[k].value = p[k];
+    });
+    updateSummary();
+  };
+
+  form.addEventListener("input", updateSummary);
+  updateSummary();
+})();
+</script>
+{% endblock %}

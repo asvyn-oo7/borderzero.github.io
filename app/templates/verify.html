@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Verify · BORDER-ZERO{% endblock %}
+{% block body %}
+<div class="eyebrow"><span class="dot"></span> Cryptographic Seal Verification</div>
+<h1 class="h">Verify a receipt</h1>
+<p class="lead narrow">Check any receipt ID against its canonical SHA-256 hash and Ed25519 digital signature.</p>
+
+<form class="inline" onsubmit="location='/verify/'+document.getElementById('rid').value.trim();return false">
+  <label>Receipt ID<input id="rid" value="{{ rid }}" placeholder="e.g. 7F3A91C2D0" required></label>
+  <button class="btn primary" type="submit">Verify seal</button>
+</form>
+
+{% if state == "valid" %}
+<div class="verdict-card">
+  <div>
+    <div class="verdict-banner ok">
+      <b>Valid · Signature &amp; Hash Verified</b>
+      <p>Receipt {{ rid }} matches the exact batch data sealed when it was issued.</p>
+    </div>
+    <p><b>{{ p.input.company }}</b> · {{ p.input.batch_id }} · {{ "%.3f"|format(p.result.see) }} tCO2e/t · <span class="badge {{ p.decision.status|lower }}">{{ p.decision.status }}</span></p>
+    <div class="seal-meta-list" style="margin:14px 0">
+      <div class="seal-meta-row"><span>Certificate ID</span><b>BZ-CBAM-{{ rid }}</b></div>
+      <div class="seal-meta-row"><span>Issued At</span><b>{{ p.issued_at }}</b></div>
+      <div class="seal-meta-row"><span>SHA-256 Digest</span><b>{{ hash }}</b></div>
+    </div>
+    <p><a class="btn ghost" href="/r/{{ rid }}">Open full visual receipt</a> <a class="btn primary" href="/r/{{ rid }}/pdf">Download sealed PDF</a></p>
+  </div>
+
+  <div class="verified-seal-box">
+    <svg class="verified-seal-svg" viewBox="0 0 220 220" aria-label="BORDERZERO Verified Seal">
+      <defs>
+        <path id="verTopArc" d="M 38,110 A 72,72 0 1,1 182,110" />
+        <path id="verBotArc" d="M 35,112 A 75,75 0 0,0 185,112" />
+      </defs>
+      <circle cx="110" cy="110" r="102" fill="#faf8f2" stroke="#1d9a82" stroke-width="8"/>
+      <circle cx="110" cy="110" r="93" fill="none" stroke="#c99738" stroke-width="2.2"/>
+      <circle cx="110" cy="110" r="87" fill="none" stroke="#236b78" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <circle cx="110" cy="110" r="56" fill="#faf8f2" stroke="#236b78" stroke-width="1.8"/>
+      <text fill="#1d5f6e" font-family="Archivo, sans-serif" font-size="13.5" font-weight="800" letter-spacing="2.2">
+        <textPath href="#verTopArc" startOffset="50%" text-anchor="middle">BORDERZERO VERIFIED</textPath>
+      </text>
+      <text fill="#1d5f6e" font-family="Archivo, sans-serif" font-size="12" font-weight="700" letter-spacing="1.8">
+        <textPath href="#verBotArc" startOffset="50%" text-anchor="middle">EU CBAM COMPLIANCE</textPath>
+      </text>
+      <path d="M89 96 L104 111 L133 81" fill="none" stroke="#1d9a82" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="110" y="131" text-anchor="middle" fill="#163844" font-family="Archivo, sans-serif" font-size="14.5" font-weight="800" letter-spacing="1">VERIFIED</text>
+      <text x="110" y="146" text-anchor="middle" fill="#c99738" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="600">{{ p.issued_at[:10] }}</text>
+      <text x="110" y="158" text-anchor="middle" fill="#5e7480" font-family="IBM Plex Mono, monospace" font-size="8.5">BZ-{{ rid }}</text>
+    </svg>
+  </div>
+</div>
+{% elif state == "tampered" %}
+<div class="verdict-banner bad">
+  <b>Tampered · Signature Mismatch</b>
+  <p>The stored receipt data no longer matches its Ed25519 signature or SHA-256 digest. Do not accept this receipt.</p>
+</div>
+{% elif state == "missing" %}
+<div class="verdict-banner bad">
+  <b>Not Found</b>
+  <p>No receipt with ID “{{ rid }}”. Check the receipt ID printed on the PDF or scan the QR code again.</p>
+</div>
+{% endif %}
+{% endblock %}

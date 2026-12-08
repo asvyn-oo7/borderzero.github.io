@@ -1,0 +1,21 @@
+{
+  "version": "2026.1-illustrative",
+  "note": "Illustrative factors (IPCC 2006 fuel defaults, CEA-style grid average). Replace with the Commission's current CBAM default values and verified plant data before real use.",
+  "fuels": {
+    "coking_coal": {"label": "Coking coal", "ncv": 28.2, "ef": 94.6},
+    "coal":        {"label": "Thermal coal", "ncv": 25.8, "ef": 94.6},
+    "natural_gas": {"label": "Natural gas", "ncv": 48.0, "ef": 56.1},
+    "diesel":      {"label": "Diesel", "ncv": 43.0, "ef": 74.1}
+  },
+  "process": {"limestone": 0.44, "electrode": 3.0},
+  "grid_ef": 0.71,
+  "precursors": {"pig_iron": 1.9, "dri": 2.0},
+  "routes": {
+    "BF-BOF":   {"label": "Blast furnace + oxygen furnace", "direct": [2.10, 0.25], "mwh": [0.12, 0.03]},
+    "DRI-EAF":  {"label": "Sponge iron + electric arc furnace", "direct": [1.50, 0.35], "mwh": [0.65, 0.10]},
+    "Scrap-EAF":{"label": "Scrap + electric arc furnace", "direct": [0.12, 0.04], "mwh": [0.50, 0.08]}
+  },
+  "cbam_factor": {"2026": 0.025, "2027": 0.05, "2028": 0.10, "2029": 0.225, "2030": 0.485,
+                  "2031": 0.61, "2032": 0.735, "2033": 0.86, "2034": 1.0},
+  "ets": {"low": [55, 0.0], "base": [75, 0.03], "high": [105, 0.05]}
+}
